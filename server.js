@@ -256,6 +256,9 @@ function generarExcelClienteBuffer(expedientesData) {
 // ==========================================
 // 1. ENVÍO DINÁMICO CON EXCEL ESTILIZADO (VÍA GOOGLE APPS SCRIPT)
 // ==========================================
+// ==========================================
+// 1. ENVÍO DINÁMICO CON EXCEL ESTILIZADO (VÍA GOOGLE APPS SCRIPT)
+// ==========================================
 async function enviarCorreoConGoogleScriptDinamico(correoDestino, asuntoCorreo, mensajeCorreo, expedientesData = []) {
     try {
         const urlAppsScript = process.env.googleScriptUrl;
@@ -309,11 +312,28 @@ async function enviarCorreoConGoogleScriptDinamico(correoDestino, asuntoCorreo, 
 }
 
 // ==========================================
-// MÓDULO DE SEGUIMIENTO Y TRACKING AUTOMÁTICO
+// MÓDULO DE SCRAPING Y TRACKING AUTOMÁTICO
 // ==========================================
 
 async function obtenerCodigoDeRastreo(expediente) {
-    // 1. Priorizamos el número de contenedor si existe y no está vacío
+    if (expediente.numero_contenedor && expediente.numero_contenedor.trim() !== "" && expediente.numero_contenedor !== "S/N") {
+        return { tipo: "contenedor", codigo: expediente.numero_contenedor.trim() };
+    }
+    if (expediente.awb_bl && expediente.awb_bl.trim() !== "" && expediente.awb_bl !== "S/N") {
+        return { tipo: "bl", codigo: expediente.awb_bl.trim() };
+    }
+    return null;
+}
+
+/**
+ * Función modular para consultar la ETA en la naviera correspondiente.
+ * Aquí es donde implementas el scraping o la petición a la API interna de la línea.
+ */
+// ==========================================
+// MÓDULO DE SEGUIMIENTO Y TRACKING AUTOMÁTICO (MULTINAVIERA)
+// ==========================================
+
+async function obtenerCodigoDeRastreo(expediente) {
     if (expediente.numero_contenedor && expediente.numero_contenedor.trim() !== "" && expediente.numero_contenedor !== "S/N") {
         return {
             tipo: "contenedor",
@@ -321,7 +341,6 @@ async function obtenerCodigoDeRastreo(expediente) {
         };
     }
     
-    // 2. Si no hay contenedor, usamos el B/L o AWB
     if (expediente.awb_bl && expediente.awb_bl.trim() !== "" && expediente.awb_bl !== "S/N") {
         return {
             tipo: "bl",
@@ -329,142 +348,69 @@ async function obtenerCodigoDeRastreo(expediente) {
         };
     }
 
-    return null; // Ninguno de los dos campos tiene datos válidos
+    return null; 
+}
+
+async function consultarEtaNaviera(codigoRastreo, nombreNaviera) {
+    try {
+        const navieraLower = (nombreNaviera || "").toLowerCase().trim();
+        let nuevaEtaCalculada = null;
+        const headersNavegador = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Accept": "application/json, text/plain, */*"
+        };
+
+        if (navieraLower.includes("msc")) {
+            // Conector MSC
+            // const res = await fetch(`https://www.msc.com/en/track-a-shipment/track-result?trackingNumber=${encodeURIComponent(codigoRastreo)}`, { headers: headersNavegador });
+            // if (res.ok) { const data = await res.json(); nuevaEtaCalculada = data.eta; }
+        } else if (navieraLower.includes("maersk")) {
+            // Conector Maersk
+            // const res = await fetch(`https://api.maersk.com/trackings?shipmentId=${encodeURIComponent(codigoRastreo)}`, { headers: headersNavegador });
+            // if (res.ok) { const data = await res.json(); nuevaEtaCalculada = data.estimatedArrivalTime; }
+        } else if (navieraLower.includes("hapag") || navieraLower.includes("hapag-lloyd")) {
+            // Conector Hapag-Lloyd
+            // const res = await fetch(`https://www.hapag-lloyd.com/watchlist/api/getTracking?trackingId=${encodeURIComponent(codigoRastreo)}`, { headers: headersNavegador });
+            // if (res.ok) { const data = await res.json(); nuevaEtaCalculada = data.eta; }
+        } else {
+            console.log(`ℹ️ La naviera "${nombreNaviera}" no tiene un conector API configurado todavía.`);
+        }
+
+        return nuevaEtaCalculada; 
+    } catch (err) {
+        console.error(`❌ Error consultando la naviera ${nombreNaviera}:`, err.message);
+        return null;
+    }
 }
 
 async function procesarTrackingExpedientes() {
     try {
-        console.log("🔄 [TRACKING AUTO] Iniciando verificación automática de expedientes...");
+        console.log("🔄 [TRACKING AUTO] Iniciando verificación automática de expedientes activos...");
         const expedientes = await obtenerExpedientesFirestore();
         if (!expedientes || expedientes.length === 0) return;
 
-        // Filtramos expedientes que siguen activos (sin fecha de llegada ni despacho)
-        const expedientesActivos = expedientes.filter(e => !e.fecha_llegada && !e.despacho);
-        let actualizadosCount = 0;
-
-        for (const exp of expedientesActivos) {
-            const datosTracking = await obtenerCodigoDeRastreo(exp);
-            if (!datosTracking) continue;
-
-            console.log(`🔍 Monitoreando Exp: ${exp.num_expediente} usando su ${datosTracking.tipo.toUpperCase()}: ${datosTracking.codigo}`);
-
-            // 📌 NOTA: Aquí puedes integrar tu consulta o lógica web/scraping/API gratuita usando `datosTracking.codigo`
-            // const nuevaEta = await tuFuncionDeConsulta(datosTracking.codigo);
-            // 
-            // Si la `nuevaEta` es diferente a `exp.eta_la_guaira`, haces el PATCH a Firestore:
-            /*
-            if (nuevaEta && nuevaEta !== exp.eta_la_guaira) {
-                const recordId = exp.id;
-                const urlUpdate = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/expedientes/${recordId}?updateMask.fieldPaths=eta_la_guaira`;
-                
-                await fetch(urlUpdate, {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ fields: { eta_la_guaira: { stringValue: nuevaEta } } })
-                });
-                actualizadosCount++;
-            }
-            */
-        }
-        console.log(`🏁 [TRACKING AUTO] Ciclo finalizado. Expedientes revisados: ${expedientesActivos.length}`);
-    } catch (error) {
-        console.error("❌ Error en procesarTrackingExpedientes:", error);
-    }
-}
-
-// Tarea programada (Cron) para ejecutar el tracking automático (Ej. Todos los días a las 6:00 AM y 2:00 PM)
-cron.schedule('0 6,14 * * *', async () => {
-    await procesarTrackingExpedientes();
-}, { timezone: "America/Caracas" });
-const cheerio = require('cheerio');
-
-// Función que entra a la web de rastreo de manera automatizada
-async function consultarEtaPorWebScraping(codigoTracking) {
-    try {
-        // Ejemplo de URL pública de consulta (puedes adaptarla a la naviera principal que utilices)
-        // Muchas navieras permiten consultar mediante URLs directas con parámetros GET
-        const urlBusqueda = `https://www.ejemplo-naviera.com/tracking?search=${encodeURIComponent(codigoTracking)}`;
-
-        const response = await fetch(urlBusqueda, {
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-            }
-        });
-
-        if (!response.ok) return null;
-        
-        const html = await response.text();
-        const $ = cheerio.load(html);
-
-        // 🔍 AQUÍ EXTRAES EL DATO: Indicas el selector CSS exacto donde la web de la naviera muestra la ETA
-        // Por ejemplo, si en su HTML la fecha está en <span class="eta-date">2026-11-20</span>:
-        const textoEta = $('.eta-date').text().trim(); 
-
-        if (textoEta) {
-            // Limpias y formateas la fecha al formato DD/MM/YYYY que usa tu sistema
-            // (Asumiendo que viene en YYYY-MM-DD o similar)
-            return textoEta; 
-        }
-
-        return null;
-    } catch (error) {
-        console.error(`❌ Error haciendo scraping para el código ${codigoTracking}:`, error.message);
-        return null;
-    }
-}
-// ==========================================
-// MÓDULO DE SEGUIMIENTO Y TRACKING AUTOMÁTICO (CON FILTRO DE LLEGADA)
-// ==========================================
-
-async function obtenerCodigoDeRastreo(expediente) {
-    // 1. Priorizamos el número de contenedor si existe y no está vacío
-    if (expediente.numero_contenedor && expediente.numero_contenedor.trim() !== "" && expediente.numero_contenedor !== "S/N") {
-        return {
-            tipo: "contenedor",
-            codigo: expediente.numero_contenedor.trim()
-        };
-    }
-    
-    // 2. Si no hay contenedor, usamos el B/L o AWB
-    if (expediente.awb_bl && expediente.awb_bl.trim() !== "" && expediente.awb_bl !== "S/N") {
-        return {
-            tipo: "bl",
-            codigo: expediente.awb_bl.trim()
-        };
-    }
-
-    return null; // Ninguno de los dos campos tiene datos válidos
-}
-
-async function procesarTrackingExpedientes() {
-    try {
-        console.log("🔄 [SCRAPING AUTO] Iniciando búsqueda de ETAs en la web...");
-        const expedientes = await obtenerExpedientesFirestore();
-        if (!expedientes || expedientes.length === 0) return;
-
-        // Filtramos solo los expedientes activos (sin fecha de llegada ni despacho)
+        // Filtro estricto: Omitir si ya tiene fecha de llegada o fue despachado
         const expedientesActivos = expedientes.filter(e => {
             const tieneLlegada = Boolean(e.fecha_llegada && String(e.fecha_llegada).trim() !== "");
             const estaDespachado = Boolean(e.despacho && String(e.despacho).trim() !== "");
             return !tieneLlegada && !estaDespachado;
         });
 
+        let actualizadosCount = 0;
+
         for (const exp of expedientesActivos) {
-            const datosTracking = await obtenerCodigoDeRastreo(exp); // (Contenedor o B/L)
+            const datosTracking = await obtenerCodigoDeRastreo(exp);
             if (!datosTracking) continue;
 
-            console.log(`🌐 Rastreando en la web -> Exp: ${exp.num_expediente} (${datosTracking.tipo}: ${datosTracking.codigo})`);
+            console.log(`🔍 Monitoreando Exp: ${exp.num_expediente} [Naviera: ${exp.naviera || 'S/N'}] usando ${datosTracking.tipo.toUpperCase()}: ${datosTracking.codigo}`);
 
-            // 1. 🤖 EL BOT CONSULTA LA WEB DE LA NAVIERA AUTOMÁTICAMENTE
-            const nuevaEtaWeb = await consultarEtaPorWebScraping(datosTracking.codigo);
-            const etaActual = exp.eta_la_guaira || "";
-
-            // 2. Si encontró una fecha y es distinta a la que tienes guardada:
-            if (nuevaEtaWeb && nuevaEtaWeb !== etaActual) {
+            const nuevaEta = await consultarEtaNaviera(datosTracking.codigo, exp.naviera);
+            const etaActualRegistrada = exp.eta_la_guaira || "";
+            
+            if (nuevaEta && nuevaEta !== etaActualRegistrada) {
                 const recordId = exp.id;
                 if (!recordId) continue;
 
-                // 3. ☁️ ACTUALIZA AUTOMÁTICAMENTE EN FIREBASE (Firestore)
                 const urlUpdate = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/expedientes/${recordId}?updateMask.fieldPaths=eta_la_guaira`;
                 
                 const resPatch = await fetch(urlUpdate, {
@@ -472,27 +418,31 @@ async function procesarTrackingExpedientes() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         fields: {
-                            eta_la_guaira: { stringValue: nuevaEtaWeb }
+                            eta_la_guaira: { stringValue: nuevaEta }
                         }
                     })
                 });
 
                 if (resPatch.ok) {
-                    // 4. 🚀 LANZA LA ALERTA A WHATSAPP Y TELEGRAM
-                    const mensajeAlerta = `🔄 *ETA ACTUALIZADA AUTOMÁTICAMENTE (WEB)* 🚢\n\n` +
-                                          `📂 Exp: *${exp.num_expediente || 'S/N'}*\n` +
-                                          `👤 Cliente: *${exp.cliente || 'S/C'}*\n` +
-                                          `📦 Código: *${datosTracking.codigo}*\n` +
-                                          `📅 Nueva ETA: *${nuevaEtaWeb}*`;
+                    actualizadosCount++;
+                    const numExp = exp.num_expediente || 'S/N';
+                    const clienteExp = exp.cliente || 'S/C';
+                    const blContenedorExp = datosTracking.codigo;
+                    
+                    const mensajeAlerta = `🔄 *ETA ACTUALIZADA AUTOMÁTICAMENTE* 🚢\n\n` +
+                                          `📂 Exp: *${numExp}*\n` +
+                                          `👤 Cliente: *${clienteExp}*\n` +
+                                          `📦 B/L o Contenedor: *${blContenedorExp}*\n` +
+                                          `📅 Nueva ETA: *${nuevaEta}*`;
 
-                    await enviarAlertaMulticanal([mensajeAlerta], "ACTUALIZACIÓN WEB DE TRACKING");
-                    console.log(`✅ ETA actualizada con éxito para el expediente ${exp.num_expediente}`);
+                    await enviarAlertaMulticanal([mensajeAlerta], "ACTUALIZACIÓN DE TRACKING");
+                    console.log(`✅ [ETA ACTUALIZADA Y NOTIFICADA] Exp: ${numExp} | Nueva ETA: ${nuevaEta}`);
                 }
             }
         }
-        console.log(`🏁 [SCRAPING AUTO] Ciclo finalizado.`);
+        console.log(`🏁 [TRACKING AUTO] Ciclo completado. Total revisados: ${expedientesActivos.length} | Actualizados: ${actualizadosCount}`);
     } catch (error) {
-        console.error("❌ Error en el proceso automático de scraping:", error);
+        console.error("❌ Error en procesarTrackingExpedientes:", error);
     }
 }
 
@@ -601,15 +551,18 @@ async function iniciarBaileysWhatsApp() {
 iniciarBaileysWhatsApp();
 
 // ==========================================
-// 2.3 INICIALIZACIÓN DE TELEGRAM (POLLING)
+// 2.3 INICIALIZACIÓN DE TELEGRAM (POLLING SECUENCIAL BLINDADO)
 // ==========================================
-async function iniciarTelegramPolling() {
-    if (!TELEGRAM_BOT_TOKEN) return;
-    let offset = 0;
-    
-    console.log("🤖 [TELEGRAM] Iniciando sondeo (Polling) de comandos...");
+let telegramPollingActivo = false;
 
-    setInterval(async () => {
+async function iniciarTelegramPolling() {
+    if (!TELEGRAM_BOT_TOKEN || telegramPollingActivo) return;
+    telegramPollingActivo = true;
+    
+    let offset = 0;
+    console.log("🤖 [TELEGRAM] Iniciando sondeo (Polling) secuencial seguro...");
+
+    while (true) {
         try {
             const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates?offset=${offset}&timeout=30`;
             const response = await fetch(url);
@@ -617,7 +570,9 @@ async function iniciarTelegramPolling() {
 
             if (data.ok && data.result.length > 0) {
                 for (const update of data.result) {
+                    // Actualizamos el offset inmediatamente para este update ID
                     offset = update.update_id + 1;
+                    
                     if (!update.message || !update.message.text) continue;
 
                     const chatId = String(update.message.chat.id);
@@ -631,8 +586,13 @@ async function iniciarTelegramPolling() {
                     }
                 }
             }
-        } catch (err) {}
-    }, 4000);
+        } catch (err) {
+            // Pausa de seguridad de 5 segundos si ocurre un fallo de red antes de reintentar
+            await new Promise(resolve => setTimeout(resolve, 5000));
+        }
+        // Pequeña pausa de 1 segundo entre peticiones continuas para evitar saturación
+        await new Promise(resolve => setTimeout(resolve, 1000));
+    }
 }
 iniciarTelegramPolling();
 
@@ -650,9 +610,6 @@ async function enviarAlertaTelegramServidorPersonalizado(chatIdDestino, mensajeT
     }
 }
 
-// ==========================================
-// 2.4 MOTOR CENTRAL DE COMANDOS Y ALERTAS (TELEGRAM / WHATSAPP)
-// ==========================================
 // ==========================================
 // 2.4 MOTOR CENTRAL DE COMANDOS Y ALERTAS (TELEGRAM / WHATSAPP)
 // ==========================================
@@ -703,64 +660,70 @@ async function generarListaAlertasSistema() {
                 });
             }
         }
+	// 3. 🚢✈️ ALERTA DE ETA Y DAI POR REALIZAR (Solo si NO tiene fecha de llegada y SÍ tiene ETA válida)
+        const fechaLlegadaStr = String(rec.fecha_llegada || "").trim();
+        const etaStr = String(rec.eta_la_guaira || "").trim();
+        const hasLlegadaRegistrada = Boolean(fechaLlegadaStr);
+        const hasRegistroDai = Boolean(rec.fecha_registro_dai && String(rec.fecha_registro_dai).trim() !== "");
+        const etaMostrar = etaStr ? formatearFechaDDMMYYYY(etaStr) : 'S/N';
 
-        const fechaEtaRaw = rec.fecha_llegada || rec.eta_la_guaira || 'S/N';
-        const fechaEtaFormatted = formatearFechaDDMMYYYY(fechaEtaRaw);
-        
-        const modoBruto = (rec.modo_transporte || "").toLowerCase().trim();
-        const esBarco = !modoBruto.includes("aéreo") && !modoBruto.includes("aereo");
-        const iconoVia = esBarco ? "🚢" : "✈️";
-        const destinoTxt = esBarco ? "ETA La Guaira" : "ETA Maiquetía";
+        const dEtaObj = parseFechaLocalServidor(etaStr);
 
-        const hasLlegadaRegistrada = Boolean(rec.fecha_llegada && rec.fecha_llegada.trim() !== "");
-        const hasRegistroDai = Boolean(rec.fecha_registro_dai && rec.fecha_registro_dai.trim() !== "");
-        const dArriboObj = parseFechaLocalServidor(fechaEtaRaw);
-
-        if (dArriboObj && !hasLlegadaRegistrada) {
-            const diffLlegadaDays = Math.round((dArriboObj - today) / (1000 * 60 * 60 * 24));
+        if (!hasLlegadaRegistrada && dEtaObj) {
+            const diffLlegadaDays = Math.round((dEtaObj - today) / (1000 * 60 * 60 * 24));
             if (diffLlegadaDays >= 0 && diffLlegadaDays <= 5) {
                 const textoDias = diffLlegadaDays === 0 ? "¡LLEGA HOY!" : `Faltan ${diffLlegadaDays}d`;
-                
+
+                const modoBruto = (rec.modo_transporte || "").toLowerCase().trim();
+                const esBarco = !modoBruto.includes("aéreo") && !modoBruto.includes("aereo");
+                const iconoVia = esBarco ? "🚢" : "✈️";
+                const destinoTxt = esBarco ? "ETA La Guaira" : "ETA Maiquetía";
+
                 let detalleDaiTexto = "";
                 if (hasRegistroDai) {
                     const fechaDaiFormatted = formatearFechaDDMMYYYY(rec.fecha_registro_dai);
                     const dVencimientoDai = parseFechaLocalServidor(rec.vencimiento_dai);
-                    
+
                     if (dVencimientoDai) {
                         const diffVencHoy = Math.round((dVencimientoDai - today) / (1000 * 60 * 60 * 24));
-                        
                         if (diffVencHoy < 0) {
-                            detalleDaiTexto = `\n📄 DAI (${fechaDaiFormatted}) - 🚨 VIGENCIA VENCIDA`;
+                            detalleDaiTexto = `\n📄 DAI (${fechaDaiFormatted}) - 🚨 DAI VENCIDA`;
+                        } else if (dVencimientoDai < dEtaObj) {
+                            const fechaVencimientoFmt = formatearFechaDDMMYYYY(rec.vencimiento_dai);
+                            detalleDaiTexto = `\n📄 DAI (${fechaDaiFormatted}) - ⚠️ DAI POR VENCER ANTES DE ETA (Vence ${fechaVencimientoFmt})`;
                         } else {
-                            if (dArriboObj && dVencimientoDai < dArriboObj) {
-                                let fechaVencimientoFmt = formatearFechaDDMMYYYY(rec.vencimiento_dai);
-                                let fechaEtaFmt = formatearFechaDDMMYYYY(rec.eta_la_guaira || rec.fecha_llegada);
-                                detalleDaiTexto = `\n📄 DAI (${fechaDaiFormatted}) - ⚠️ VIGENTE HOY, PERO VENCE ANTES DE LA ETA (Vence ${fechaVencimientoFmt} / Llega ${fechaEtaFmt})`;
-                            } else {
-                                detalleDaiTexto = `\n📄 DAI (${fechaDaiFormatted}) - ✅ Vigente (Cubre ETA)`;
-                            }
+                            detalleDaiTexto = `\n📄 DAI (${fechaDaiFormatted}) - ✅ Vigente (Cubre ETA)`;
                         }
                     } else {
                         detalleDaiTexto = `\n📄 DAI Registrada (${fechaDaiFormatted})`;
                     }
                 } else {
-                    detalleDaiTexto = `\n⚠️ *FALTA REGISTRAR DAI*`;
+                    detalleDaiTexto = `\n⚠️ *DAI POR REALIZAR (FALTA REGISTRAR DAI)*`;
                 }
 
                 alertasEta.push({
-                    texto: `${iconoVia} *${destinoTxt.toUpperCase()}*\nExp: *${expName}*\nCliente: *${clientName}*\nB/L: *${blInfo}*\n⏳ *${textoDias}* (${fechaEtaFormatted})${detalleDaiTexto}`,
-                    fechaSort: dArriboObj
+                    texto: `${iconoVia} *${destinoTxt.toUpperCase()}*\nExp: *${expName}*\nCliente: *${clientName}*\nB/L: *${blInfo}*\n📅 ETA: *${etaMostrar}* (*${textoDias}*)${detalleDaiTexto}`,
+                    fechaSort: dEtaObj
                 });
             }
         }
 
+        // 4. 🚨 ALERTAS DE DAI POR VENCER Y DAI VENCIDA (Siempre incluyen ETA mientras no haya llegada)
         const dVencimientoDai = parseFechaLocalServidor(rec.vencimiento_dai);
         if (dVencimientoDai && !hasLlegadaRegistrada) {
             const diffVencDays = Math.round((dVencimientoDai - today) / (1000 * 60 * 60 * 24));
+            const vencDaiMostrar = formatearFechaDDMMYYYY(rec.vencimiento_dai);
+
             if (diffVencDays < 0) {
                 const diasVencida = Math.abs(diffVencDays);
                 alertasVencimientos.push({
-                    texto: `🚨 *VENCIDO / MULTA ART. 177 de la LOA *\nExp: *${expName}*\nCliente: *${clientName}*\nB/L o AWB: *${blInfo}*\n⚠️ *La DAI venció el ${rec.vencimiento_dai}* (${diasVencida}d atrás)`,
+                    texto: `🚨 *DAI VENCIDA / MULTA ART. 177 DE LA LOA*\nExp: *${expName}*\nCliente: *${clientName}*\nB/L o AWB: *${blInfo}*\n📅 ETA: *${etaMostrar}*\n⚠️ *La DAI venció el ${vencDaiMostrar}* (${diasVencida}d atrás)`,
+                    fechaSort: dVencimientoDai
+                });
+            } else if (diffVencDays <= 5) {
+                const textoVenc = diffVencDays === 0 ? "¡VENCE HOY!" : `Faltan ${diffVencDays}d`;
+                alertasVencimientos.push({
+                    texto: `⚠️ *DAI POR VENCER*\nExp: *${expName}*\nCliente: *${clientName}*\nB/L o AWB: *${blInfo}*\n📅 ETA: *${etaMostrar}*\n⏳ *La DAI vence el ${vencDaiMostrar}* (*${textoVenc}*)`,
                     fechaSort: dVencimientoDai
                 });
             }
@@ -1705,19 +1668,47 @@ cron.schedule('30 16 * * *', async () => {
 }, { timezone: "America/Caracas" });
 
 
-// 3. CRON PARA ALERTAS AUTOMÁTICAS EN TELEGRAM Y WHATSAPP (9, 12, 15, 18, 19 y 20 horas)
+// ==========================================
+// TAREA PROGRAMADA: ALERTAS AUTOMÁTICAS MULTICANAL (CON BLOQUEO ATÓMICO EN NUBE)
+// ==========================================
 cron.schedule('0 9,12,15,18,19,20 * * *', async () => {
     try {
-        console.log("⏰ [CRON BOTS] Generando alertas automáticas para Telegram y WhatsApp...");
+        const ahora = new Date();
+        // Clave única basada en el minuto exacto (Ej: "2026-11-10-18-00")
+        const claveHoraActual = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}-${String(ahora.getHours()).padStart(2, '0')}-${String(ahora.getMinutes()).padStart(2, '0')}`;
+
+        const urlControl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/configuracion/bloqueo_alertas`;
+        
+        // Consultamos el semáforo en Firestore
+        const resCheck = await fetch(urlControl);
+        if (resCheck.ok) {
+            const dataCheck = await resCheck.json();
+            const ultimaClaveRegistrada = dataCheck.fields?.ultimaClave?.stringValue || "";
+            
+            if (ultimaClaveRegistrada === claveHoraActual) {
+                console.log("🛡️ [BLOQUEO NUBE] Esta alerta ya fue procesada en este minuto exacto. Omitiendo duplicado.");
+                return;
+            }
+        }
+
+        // Bloqueamos el minuto actual de inmediato en Firestore
+        await fetch(urlControl, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                fields: {
+                    ultimaClave: { stringValue: claveHoraActual }
+                }
+            })
+        });
+
+        console.log("⏰ [CRON UNICO] Ejecutando reporte programado multicanal...");
         const listaFinalOrdenada = await generarListaAlertasSistema();
         if (listaFinalOrdenada.length > 0) {
             await enviarAlertaMulticanal(listaFinalOrdenada, "REPORTE PROGRAMADO AUTOMÁTICO");
-            console.log("✅ [CRON BOTS] Alertas multicanal enviadas con éxito.");
-        } else {
-            console.log("ℹ️ [CRON BOTS] No hay alertas activas en este horario.");
         }
     } catch (error) {
-        console.error("❌ [CRON BOTS] Error en la ejecución programada de alertas:", error);
+        console.error("❌ Error en cron de alertas multicanal:", error);
     }
 }, { timezone: "America/Caracas" });
 
