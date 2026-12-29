@@ -981,6 +981,31 @@
             "naviera", "dias_libres_naviera", "inicio_dias_libres_naviera", "culminacion_dias_libres_naviera",
             "observaciones"
         ];
+const EVENTOS_PERMITIDOS = [
+    { key: "modo_transporte", label: "Medio de Transporte" },
+    { key: "num_expediente", label: "N.º Exp" },
+    { key: "cliente", label: "Cliente" },
+    { key: "proveedor", label: "Proveedor" },
+    { key: "linea", label: "Línea" },
+    { key: "pais_origen", label: "País Origen" },
+    { key: "buque_origen_vuelo", label: "Buque / Vuelo Origen" },
+    { key: "awb_bl", label: "AWB / BL" },
+    { key: "numero_contenedor", label: "N.º Contenedor(es)" },
+    { key: "peso_bl", label: "Peso BL (Kg)" },
+    { key: "contenido_segun_bl", label: "Contenido según BL" },
+    { key: "etd_origen", label: "ETD Origen" },
+    { key: "buque_vuelo_ve", label: "Buque / Vuelo a VE" },
+    { key: "eta_la_guaira", label: "ETA La Guaira" },
+    { key: "fecha_llegada", label: "Fecha de Llegada" },
+    { key: "recibida_acta_recepcion", label: "Recibida Acta de Recepción" },
+    { key: "fecha_abandono_legal", label: "Fecha Abandono Legal (+30d)" },
+    { key: "permisologia", label: "Permisología" },
+    { key: "fecha_recibido_permisologia", label: "Fecha Recibido Permisología" },
+    { key: "fecha_registro_dai", label: "Fecha Registro DAI" },
+    { key: "vencimiento_dai", label: "Vencimiento DAI (+15d)" },
+    { key: "fecha_transmision", label: "Transmisión" },
+    { key: "despacho", label: "Despacho" }
+];
 
         const excelHeaders = [
             "MODO VÍA", "N.º EXPEDIENTE", "CLIENTE", "PROVEEDOR", "LÍNEA", "PAÍS ORIGEN", "BUQUE / VUELO ORIGEN", "AWB / BL", "N.º CONTENEDOR(ES)", "PESO BL KGS", "CONTENIDO SEGÚN BL", "ETD ORIGEN", "PUERTO TRANSBORDO", "ETA TRANSBORDO", "ETD TRANSBORDO", "BUQUE / VUELO A VE", "ETA LA GUAIRA", "FECHA REGISTRO DUA", "VENCIMIENTO DUA", "FECHA DE LLEGADA", "RECIBIDA ACTA RECEPCIÓN", "FECHA ABANDONO LEGAL", "PERMISOLOGÍA", "FECHA RECIBIDO PERMISOLOGÍA", "PREVALORACIÓN ENVIADA", "DOC. VALORADO EN SISTEMA", "FACTURA RECIBIDA", "MONTO FLETE", "RECIBIDO DOC. TRANSPORTE", "FECHA TRANSMISIÓN", "CANAL", "FUNCIONARIO", "RECONOCIMIENTO", "VALIDACIÓN", "DESPACHO", "ALMACÉN", "RECIBIDA ACTA (ALMACÉN)", "DÍAS LIBRES ALMACÉN", "INICIO DÍAS LIBRES ALMACÉN", "CULMINACIÓN DÍAS LIBRES ALMACÉN", "NAVIERA", "DÍAS LIBRES NAVIERA", "INICIO DÍAS LIBRES NAVIERA", "CULMINACIÓN DÍAS LIBRES NAVIERA", "OBSERVACIONES"
@@ -1727,6 +1752,41 @@ function validarSecuenciaWeb(actual, propuestos) {
 
     return null;
 }
+function detectarEventoCambiado(original, nuevo, esEdicion) {
+    const norm = (v) => String(v ?? "").trim();
+
+    // En edición: buscar el último evento permitido que realmente cambió y tiene valor
+    if (esEdicion) {
+        let detectado = null;
+        for (const ev of EVENTOS_PERMITIDOS) {
+            const antes = norm(original?.[ev.key]);
+            const despues = norm(nuevo?.[ev.key]);
+            if (antes !== despues && despues !== "") {
+                detectado = { campoEvento: ev.label, valorEvento: despues, key: ev.key };
+            }
+        }
+        return detectado;
+    }
+
+    // En creación: tomar el evento operativo más avanzado dentro de la lista permitida
+    const prioridadCreacion = [
+        "despacho",
+        "fecha_transmision",
+        "recibida_acta_recepcion",
+        "fecha_llegada",
+        "eta_la_guaira",
+        "etd_origen",
+        "num_expediente"
+    ];
+    for (const key of prioridadCreacion) {
+        const val = norm(nuevo?.[key]);
+        if (val !== "") {
+            const ev = EVENTOS_PERMITIDOS.find(item => item.key === key);
+            return { campoEvento: ev ? ev.label : key, valorEvento: val, key };
+        }
+    }
+    return null;
+}
 	window.saveExp = async function(e) {
             e.preventDefault();
 	const inputsFechas = document.querySelectorAll('input[maxlength="10"]');
@@ -1768,56 +1828,40 @@ function validarSecuenciaWeb(actual, propuestos) {
                 if (form) form.reset();
 
                // 3. Disparamos el correo en segundo plano SÓLO SI hay un evento/valor válido y no está vacío
-                if (nombreCliente && typeof cacheClientes !== 'undefined') {
-                    const clienteObj = cacheClientes.find(c => String(c.razonSocial || "").trim().toLowerCase() === String(nombreCliente || "").trim().toLowerCase());
-                    if (clienteObj && clienteObj.correo && clienteObj.enviarAutomatico !== false) {
-                        let campoEvento = "";
-                        let valorEvento = "";
+               // <-- AQUÍ QUEDA EL BLOQUE NUEVO (reemplaza todo lo que eliminaste)
+if (nombreCliente && typeof cacheClientes !== "undefined") {
+    const clienteObj = cacheClientes.find(
+        c => String(c.razonSocial || "").trim().toLowerCase() === String(nombreCliente || "").trim().toLowerCase()
+    );
 
-                        // Verificamos estrictamente qué campo tiene contenido real
-                        if (record.fecha_llegada && record.fecha_llegada.trim() !== "") {
-                            campoEvento = "Fecha de Llegada";
-                            valorEvento = record.fecha_llegada;
-                        } else if (record.eta_la_guaira && record.eta_la_guaira.trim() !== "") {
-                            campoEvento = "ETA La Guaira";
-                            valorEvento = record.eta_la_guaira;
-                        } else if (record.fecha_transmision && record.fecha_transmision.trim() !== "") {
-                            campoEvento = "Fecha de Transmisión";
-                            valorEvento = record.fecha_transmision;
-                        } else if (record.reconocimiento && record.reconocimiento.trim() !== "") {
-                            campoEvento = "Fecha de Reconocimiento";
-                            valorEvento = record.reconocimiento;
-                        } else if (record.despacho && record.despacho.trim() !== "") {
-                            campoEvento = "Fecha de Despacho";
-                            valorEvento = record.despacho;
-                        }
+    if (clienteObj && clienteObj.correo && clienteObj.enviarAutomatico !== false) {
+        const evento = detectarEventoCambiado(expedienteOriginal, record, Boolean(idVal));
 
-                        // 🛑 VALIDACIÓN CLAVE: Si se detectó una fecha con contenido real, enviamos el correo. Si se borró o está vacía, no se envía nada.
-                        if (campoEvento !== "" && valorEvento !== "") {
-                            let textoObsLimpio = record.observaciones ? record.observaciones.trim() : "";
-                            let proveedorInputPlano = document.getElementById("proveedor")?.value.trim() || record.proveedor || "S/N";
+        if (evento) {
+            const textoObsLimpio = record.observaciones ? record.observaciones.trim() : "";
+            const proveedorInputPlano = document.getElementById("proveedor")?.value.trim() || record.proveedor || "S/N";
 
-                            // Notificación en segundo plano con el proveedor correcto
-                            notificarCambioAutomatico(
-                                clienteObj.correo,
-                                nombreCliente,
-                                record.num_expediente || "XXXX",
-                                valorEvento,
-                                record.awb_bl || "XXXXX",
-                                campoEvento,
-                                record.modo_transporte || "Marítimo",
-                                textoObsLimpio,
-                                proveedorInputPlano // <--- Pasamos el proveedor plano aquí
-                            ).catch(err => console.warn("Error en segundo plano con el correo:", err));
-                        } else {
-                            console.log("ℹ️ No se dispara correo porque la fecha o campo clave fue borrado o se dejó en blanco.");
-                        }
-                    }
-                }            } catch (err) { 
-                console.error("Error crítico al guardar:", err);
-                alert("Error al guardar: " + err.message); 
-            }
-        };
+            notificarCambioAutomatico(
+                clienteObj.correo,
+                nombreCliente,
+                record.num_expediente || "XXXX",
+                evento.valorEvento,
+                record.awb_bl || "XXXXX",
+                evento.campoEvento,
+                record.modo_transporte || "Marítimo",
+                textoObsLimpio,
+                proveedorInputPlano
+            ).catch(err => console.warn("Error en segundo plano con el correo:", err));
+        } else {
+            console.log("ℹ️ Sin cambios en EVENTOS_PERMITIDOS (o campo vaciado); no se envía correo.");
+        }
+    }
+}
+} catch (err) {
+    console.error("Error crítico al guardar:", err);
+    alert("Error al guardar: " + err.message);
+}
+};
         
        async function notificarCambioAutomatico(correoCliente, nombreCliente, numExpediente, statusActual, bl, campoLegible, modoTransporte, observaciones, proveedorPlano) {
     try {
