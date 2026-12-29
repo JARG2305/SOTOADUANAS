@@ -1005,6 +1005,10 @@ const EVENTOS_PERMITIDOS = [
     { key: "vencimiento_dai", label: "Vencimiento DAI (+15d)" },
     { key: "fecha_transmision", label: "Transmisión" },
     { key: "despacho", label: "Despacho" }
+    { key: "canal", label: "Canal" },
+    { key: "funcionario", label: "Funcionario" },
+    { key: "validacion", label: "Validación" },
+    { key: "observaciones", label: "Observaciones" }
 ];
 const COLUMNAS_VISTA_WEB = [
     "modo_transporte",
@@ -1029,13 +1033,12 @@ const COLUMNAS_VISTA_WEB = [
     "fecha_registro_dai",
     "vencimiento_dai",
     "fecha_transmision",
-    "Canal",
+    "vanal",
     "funcionario",
-    "Validacion",
+    "validacion",
     "despacho",
-    "observacion",
-    
-];
+    "observaciones",
+    ];
 
 function aplicarColumnasVistaWeb() {
     const permitidas = new Set(COLUMNAS_VISTA_WEB);
