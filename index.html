@@ -1006,6 +1006,46 @@ const EVENTOS_PERMITIDOS = [
     { key: "fecha_transmision", label: "Transmisión" },
     { key: "despacho", label: "Despacho" }
 ];
+const COLUMNAS_VISTA_WEB = [
+    "modo_transporte",
+    "num_expediente",
+    "cliente",
+    "proveedor",
+    "linea",
+    "pais_origen",
+    "buque_origen_vuelo",
+    "awb_bl",
+    "numero_contenedor",
+    "peso_bl",
+    "contenido_segun_bl",
+    "etd_origen",
+    "buque_vuelo_ve",
+    "eta_la_guaira",
+    "fecha_llegada",
+    "recibida_acta_recepcion",
+    "fecha_abandono_legal",
+    "permisologia",
+    "fecha_recibido_permisologia",
+    "fecha_registro_dai",
+    "vencimiento_dai",
+    "fecha_transmision",
+    "despacho"
+];
+
+function aplicarColumnasVistaWeb() {
+    const permitidas = new Set(COLUMNAS_VISTA_WEB);
+    const ths = document.querySelectorAll("#tableScrollContainer thead th");
+
+    ths.forEach((th, idx) => {
+        if (idx === 0 || idx === 1) { // Acciones y Tracking Online
+            th.classList.remove("hidden");
+            return;
+        }
+        const match = (th.getAttribute("onclick") || "").match(/sortTableByColumn\('([^']+)'\)/);
+        const campo = match ? match[1] : null;
+        th.classList.toggle("hidden", Boolean(campo && !permitidas.has(campo)));
+    });
+}
 
         const excelHeaders = [
             "MODO VÍA", "N.º EXPEDIENTE", "CLIENTE", "PROVEEDOR", "LÍNEA", "PAÍS ORIGEN", "BUQUE / VUELO ORIGEN", "AWB / BL", "N.º CONTENEDOR(ES)", "PESO BL KGS", "CONTENIDO SEGÚN BL", "ETD ORIGEN", "PUERTO TRANSBORDO", "ETA TRANSBORDO", "ETD TRANSBORDO", "BUQUE / VUELO A VE", "ETA LA GUAIRA", "FECHA REGISTRO DUA", "VENCIMIENTO DUA", "FECHA DE LLEGADA", "RECIBIDA ACTA RECEPCIÓN", "FECHA ABANDONO LEGAL", "PERMISOLOGÍA", "FECHA RECIBIDO PERMISOLOGÍA", "PREVALORACIÓN ENVIADA", "DOC. VALORADO EN SISTEMA", "FACTURA RECIBIDA", "MONTO FLETE", "RECIBIDO DOC. TRANSPORTE", "FECHA TRANSMISIÓN", "CANAL", "FUNCIONARIO", "RECONOCIMIENTO", "VALIDACIÓN", "DESPACHO", "ALMACÉN", "RECIBIDA ACTA (ALMACÉN)", "DÍAS LIBRES ALMACÉN", "INICIO DÍAS LIBRES ALMACÉN", "CULMINACIÓN DÍAS LIBRES ALMACÉN", "NAVIERA", "DÍAS LIBRES NAVIERA", "INICIO DÍAS LIBRES NAVIERA", "CULMINACIÓN DÍAS LIBRES NAVIERA", "OBSERVACIONES"
@@ -1568,17 +1608,18 @@ const EVENTOS_PERMITIDOS = [
         };
 
         function renderTable(data) {
-            const tbody = document.getElementById("dataTableBody");
-            if (!tbody) return;
-            tbody.innerHTML = "";
-            const activeData = data.filter(r => !esHistoricoArchivado(r));
-            const recordCountEl = document.getElementById("recordCount");
-            if (recordCountEl) recordCountEl.innerText = `${activeData.length} registros`;
+    const tbody = document.getElementById("dataTableBody");
+    if (!tbody) return;
+    tbody.innerHTML = "";
+    const activeData = data.filter(r => !esHistoricoArchivado(r));
+    const recordCountEl = document.getElementById("recordCount");
+    if (recordCountEl) recordCountEl.innerText = `${activeData.length} registros`;
 
-            if (activeData.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="48" class="text-center py-8 text-slate-400">No hay expedientes en esta sección.</td></tr>`;
-                return;
-            }
+    const visibleCount = COLUMNAS_VISTA_WEB.length + 2;
+    if (activeData.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${visibleCount}" class="text-center py-8 text-slate-400">No hay expedientes en esta sección.</td></tr>`;
+        return;
+    }
 
             const hoy = new Date();
             hoy.setHours(0,0,0,0);
@@ -1596,7 +1637,7 @@ const EVENTOS_PERMITIDOS = [
                 let htmlExp = `<td class="p-3 font-semibold sticky-col-3" style="background-color: ${stickyBgColor} !important;">${rec.num_expediente || ''}</td>`;
                 let htmlCli = `<td class="p-3 font-semibold sticky-col-4" style="background-color: ${stickyBgColor} !important;">${rec.cliente || ''}</td>`;
 
-                let remainingFields = fieldsList.filter(f => !["modo_transporte", "num_expediente", "cliente"].includes(f));
+                let remainingFields = COLUMNAS_VISTA_WEB.filter(f => !["modo_transporte", "num_expediente", "cliente"].includes(f));
                 let htmlFields = remainingFields.map(field => {
                     let val = rec[field] || '';
                     
@@ -3048,7 +3089,7 @@ window.closeWhatsAppModal = function() {
         intervaloEstadoWhatsApp = null;
     }
 };
-
+aplicarColumnasVistaWeb();
 inicializarAppFirebase();
     </script>
 </body>
