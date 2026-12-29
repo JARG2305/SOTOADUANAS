@@ -1046,7 +1046,29 @@ function aplicarColumnasVistaWeb() {
         th.classList.toggle("hidden", Boolean(campo && !permitidas.has(campo)));
     });
 }
+function aplicarEventosEnModal() {
+    const form = document.getElementById("expForm");
+    if (!form) return;
 
+    const permitidos = new Set(EVENTOS_PERMITIDOS.map(ev => ev.key));
+
+    // Oculta o muestra cada campo según su id dentro del formulario
+    fieldsList.forEach(campo => {
+        const el = document.getElementById(campo);
+        if (!el) return;
+        const contenedor = el.closest("div.relative") || el.parentElement;
+        if (contenedor) {
+            contenedor.classList.toggle("hidden", !permitidos.has(campo));
+        }
+    });
+
+    // Oculta secciones que queden sin campos visibles
+    form.querySelectorAll(":scope > div").forEach(seccion => {
+        const camposVisibles = [...seccion.querySelectorAll("input, select, textarea")]
+            .filter(input => input.id && permitidos.has(input.id));
+        seccion.classList.toggle("hidden", camposVisibles.length === 0);
+    });
+}
         const excelHeaders = [
             "MODO VÍA", "N.º EXPEDIENTE", "CLIENTE", "PROVEEDOR", "LÍNEA", "PAÍS ORIGEN", "BUQUE / VUELO ORIGEN", "AWB / BL", "N.º CONTENEDOR(ES)", "PESO BL KGS", "CONTENIDO SEGÚN BL", "ETD ORIGEN", "PUERTO TRANSBORDO", "ETA TRANSBORDO", "ETD TRANSBORDO", "BUQUE / VUELO A VE", "ETA LA GUAIRA", "FECHA REGISTRO DUA", "VENCIMIENTO DUA", "FECHA DE LLEGADA", "RECIBIDA ACTA RECEPCIÓN", "FECHA ABANDONO LEGAL", "PERMISOLOGÍA", "FECHA RECIBIDO PERMISOLOGÍA", "PREVALORACIÓN ENVIADA", "DOC. VALORADO EN SISTEMA", "FACTURA RECIBIDA", "MONTO FLETE", "RECIBIDO DOC. TRANSPORTE", "FECHA TRANSMISIÓN", "CANAL", "FUNCIONARIO", "RECONOCIMIENTO", "VALIDACIÓN", "DESPACHO", "ALMACÉN", "RECIBIDA ACTA (ALMACÉN)", "DÍAS LIBRES ALMACÉN", "INICIO DÍAS LIBRES ALMACÉN", "CULMINACIÓN DÍAS LIBRES ALMACÉN", "NAVIERA", "DÍAS LIBRES NAVIERA", "INICIO DÍAS LIBRES NAVIERA", "CULMINACIÓN DÍAS LIBRES NAVIERA", "OBSERVACIONES"
         ];
@@ -2186,7 +2208,7 @@ if (nombreCliente && typeof cacheClientes !== "undefined") {
     } else {
         title.innerText = "Registrar Nuevo Exp";
     }
-    
+    aplicarEventosEnModal();
     modal.classList.remove("hidden");
     
     // 📌 Activamos el autoformato en los inputs de fecha al abrir el modal
