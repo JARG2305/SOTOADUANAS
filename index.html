@@ -1795,7 +1795,6 @@ function validarSecuenciaWeb(actual, propuestos) {
     const hasActa = tieneValor(d.recibida_acta_recepcion) || tieneValor(d.recibida_acta_recepcion_almacen);
     const hasTransmision = tieneValor(d.fecha_transmision);
     const hasCanal = tieneValor(d.canal);
-    const hasReconocimiento = tieneValor(d.reconocimiento);
     const hasValidacion = tieneValor(d.validacion);
     const hasDespacho = tieneValor(d.despacho);
 
@@ -1811,11 +1810,8 @@ function validarSecuenciaWeb(actual, propuestos) {
     if (hasCanal && !hasTransmision) {
         return "No puedes asignar Canal sin tener registrada la Fecha de Transmisión.";
     }
-    if (hasReconocimiento && !hasTransmision) {
-        return "No puedes registrar Reconocimiento sin tener registrada la Fecha de Transmisión.";
-    }
-    if (hasValidacion && !hasReconocimiento) {
-        return "No puedes registrar Validación sin tener registrado el Reconocimiento.";
+    if (hasValidacion && !hasTransmision) {
+        return "No puedes registrar Validación sin tener registrada la Fecha de Transmisión.";
     }
     if (hasDespacho && !hasValidacion) {
         return "No puedes registrar Despacho sin tener registrada la Validación.";
